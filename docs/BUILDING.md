@@ -31,6 +31,16 @@ node tests/test_location_feedback.js
 
 The JavaScript checks require Node.js. Desktop acceptance requires installed Microsoft Edge and Internet access for pinned interface libraries. It intercepts phone, fuel, and geocoding requests, uses temporary saved-place data, and writes screenshots under `build/`. These checks do not verify a physical iPhone. Keep Playwright out of the runtime requirements.
 
+### Real-device Wi-Fi check
+
+With an already paired iPhone on the same local network, keep it unlocked and run:
+
+```powershell
+.venv\Scripts\python.exe tests/wireless_acceptance.py --host PHONE_IP
+```
+
+Replace `PHONE_IP` with the phone's current local address. This selects the expected phone for assertions; it is not passed to discovery. The check runs 12 authenticated discovery polls and three connect/disconnect cycles, holding each developer tunnel for 12 seconds across a status poll. It verifies rediscovery after disconnect and writes a report without device identifiers or pairing credentials to `build/wireless-acceptance.json`. It does not change the phone's location or settings. An unavailable or unpaired phone fails the check instead of being counted from a cache.
+
 ## Release archives
 
 From a clean, committed checkout of the intended source revision:

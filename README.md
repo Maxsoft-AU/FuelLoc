@@ -21,6 +21,7 @@ Example workspace with sample device and fuel data.
 ## What it does
 
 - Connect to your own iPhone over USB, preview a point, simulate its location, and stop simulation.
+- Discover an already trusted iPhone on the local network and connect its developer tunnel over Wi-Fi, without entering its IP address.
 - Search by address or `latitude, longitude`, double-click to place a pin, or drag it to adjust.
 - Browse the feed's reported fuel prices with region and fuel-type filters. Current region choices are All Australia, ACT, NSW, QLD, VIC, and WA; coverage depends on the feed.
 - Remember theme and fuel preferences, and keep up to 30 saved places and recent simulated locations. Named places are protected from automatic replacement.
@@ -34,7 +35,15 @@ Example workspace with sample device and fuel data.
 - **Developer Mode** enabled on the phone under **Settings → Privacy & Security → Developer Mode**. Follow the phone's restart and confirmation prompts.
 - Internet access for map resources, address search, fuel prices, and any required developer-image download.
 
-The device connection targets iOS 17 and later. Location changes and restoration have been verified on an iPhone 12 Pro Max running iOS 18.7.7. Older iOS versions, iPads, Wi-Fi connections, Windows ARM64, macOS, and Linux are not supported release targets.
+The device connection targets iOS 17 and later. USB and Wi-Fi location changes, location restoration, Wi-Fi discovery, and Wi-Fi developer-tunnel connections have been verified on an iPhone 12 Pro Max running iOS 18.7.7. Wi-Fi location changes were verified on that one device, and the transport is expected to work on any supported iOS version. Older iOS versions, iPads, Windows ARM64, macOS, and Linux are not supported release targets.
+
+### Wi-Fi discovery
+
+First pair the phone with this computer over USB. Wireless connections must already be enabled in Apple's device setup, and the phone and PC must be on the same local network with device-to-device communication allowed. Trusting the computer alone does not enable every wireless service. Keep the phone unlocked while connecting, and enable Developer Mode for the developer tunnel. No administrator prompt, network adapter, subnet scan, or fixed IP address is required by FuelLoc.
+
+Eligible phones appear as **Wi-Fi** in the device list and the startup check. Choose the Wi-Fi entry when the same phone is also connected over USB. FuelLoc uses Apple's service discovery and validates the existing pairing; it does not pair unknown network devices. After learning an address it also checks that authenticated endpoint when a multicast announcement is missed. Offline or unauthenticated devices are not listed from cached metadata alone.
+
+Private Wi-Fi addresses can remain enabled: discovery identifies the authenticated device rather than requiring its advertised MAC address to match the pairing record. A private-address or DHCP change is picked up through a new service announcement. If a phone disappears, unlock it, check its Wi-Fi connection and select **Refresh**. Discovery does not prove that every developer service or location operation is available.
 
 FuelLoc deliberately leaves driver installation and system-service management to Apple's installer and Windows. This keeps driver setup separate from everyday location testing and lets FuelLoc run as a standard user without requesting administrator elevation. Installing or repairing Apple's support software may still require administrator permission. See the [short setup guide](docs/APPLE_DEVICE_SETUP.md) and [security review](SECURITY_AUDIT.md).
 
@@ -79,7 +88,7 @@ Preferences and saved places are stored locally in `%LOCALAPPDATA%\FuelLoc\state
 | --- | --- |
 | EXE fails after moving or extracting it | Extract the whole ZIP again. Keep `FuelLoc.exe` and `_internal` together. The EXE under a developer's `build/` folder is only an intermediate artifact. |
 | Setup reports missing Apple support | Follow the [Apple device setup guide](docs/APPLE_DEVICE_SETUP.md) to install or repair Apple's support software and check its service, then select **Recheck**. FuelLoc does not install drivers automatically. |
-| Phone does not appear | Use a data-capable USB cable, unlock the phone, accept the trust prompt, then choose **Refresh**. Check that Apple's software can see it. |
+| Phone does not appear | For USB, check the cable, unlock the phone and accept the trust prompt. For Wi-Fi, check the existing pairing, wireless setup and shared local network, then unlock the phone and choose **Refresh**. |
 | Connection or simulation fails | Check Developer Mode and the phone's prompts. Read the technical details, reconnect, and retry. Device and iOS compatibility is limited to the checks described above. |
 | Workspace does not open | Install Edge or Chrome. FuelLoc needs one of them for its app window. |
 | Map, search, or prices are unavailable | Check Internet access and whether the relevant provider is reachable. Missing Internet is separate from the USB connection. |

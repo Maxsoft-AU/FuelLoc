@@ -251,8 +251,10 @@ async function initializeMap(userLocale) {
     var userLocale = "{{ user_locale }}";
     console.log('User locale:', userLocale);
 
-    // Create the map instance after obtaining coordinates
+    // Give the map an initial view so it stays usable when the startup geocode fails (e.g. offline).
     map = L.map('map', {
+        center: [-25.2744, 133.7751],
+        zoom: 4,
         keyboard: false,
         doubleClickZoom: false,
         scrollWheelZoom: false
@@ -1481,7 +1483,7 @@ async function populateDeviceList() {
     const revision = deviceStateRevision;
     try {
         const response = await fetch('/device_status', {signal: AbortSignal.timeout(15000)});
-        if (!response.ok) throw new Error('Device status is unavailable. Check the USB connection and retry.');
+        if (!response.ok) throw new Error('Device status is unavailable. Check the USB or Wi-Fi connection and retry.');
         const status = await response.json();
         if (revision !== deviceStateRevision || deviceActionPending || locationActionPending) return;
         const dropdown = document.getElementById('device');
@@ -1491,12 +1493,14 @@ async function populateDeviceList() {
             for (const devices of Object.values(connections)) {
                 for (const device of devices) {
                     const value = JSON.stringify(device);
-                    dropdown.add(new Option(`${device.ConnectionType}: ${device.DeviceName} - (iOS: ${device.ProductVersion})`, value));
-                    if (value === selected || device.Identifier === status.udid) dropdown.value = value;
+                    const connectionName = device.ConnectionType === 'Network' ? 'Wi-Fi' : device.ConnectionType;
+                    dropdown.add(new Option(`${connectionName}: ${device.DeviceName} - (iOS: ${device.ProductVersion})`, value));
+                    const active = device.Identifier === status.udid && (!status.connection_type || device.ConnectionType === status.connection_type);
+                    if (status.udid ? active : value === selected) dropdown.value = value;
                 }
             }
         }
-        if (!dropdown.options.length) dropdown.add(new Option('No device found — connect via USB', ''));
+        if (!dropdown.options.length) dropdown.add(new Option('No device found — check USB or Wi-Fi', ''));
         applyDeviceConnectionStatus(status.rsd_data);
     } catch (error) {
         if (revision === deviceStateRevision && !deviceActionPending && !locationActionPending) {

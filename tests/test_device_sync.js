@@ -65,5 +65,14 @@ vm.runInContext(scan + disconnect, context);
     resolveStatus({ok: true, json: async () => ({devices: {}, udid: null, rsd_data: ''})});
     await pending;
     assert.equal(elements.rsdData.value, 'new-session');
-    console.log('PASS: cable loss, replug discovery, real disconnect and stale poll protection');
+    const wifiPhone = {...phone, ConnectionType: 'Network'};
+    context.fetch = async () => ({ok: true, json: async () => ({
+        devices: {'test-device': {USB: [phone], Network: [wifiPhone]}},
+        udid: 'test-device', connection_type: 'USB', rsd_data: 'usb-session',
+    })});
+    elements.device.value = JSON.stringify(wifiPhone);
+    await context.populateDeviceList();
+    assert.equal(JSON.parse(elements.device.value).ConnectionType, 'USB', 'Polling must select the active transport when USB and Wi-Fi advertise the same phone');
+    assert(elements.device.options.some(option => option.text.startsWith('Wi-Fi:')));
+    console.log('PASS: cable loss, replug discovery, real disconnect, transport selection and stale poll protection');
 })().catch(error => { console.error(error); process.exitCode = 1; });
