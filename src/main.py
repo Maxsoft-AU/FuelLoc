@@ -66,6 +66,7 @@ class DeviceSession:
         self.simulation = None
         self.udid = None
         self.version = None
+        self.connection_type = None
         self._lock = asyncio.Lock()
 
     def is_connected(self):
@@ -111,6 +112,7 @@ class DeviceSession:
     async def _close(self, restore=True):
         tunnel, self.tunnel = self.tunnel, None
         self.rsd = self.udid = self.version = None
+        self.connection_type = None
         try:
             await self._close_location(restore=restore)
         finally:
@@ -123,27 +125,34 @@ class DeviceSession:
         except Exception as error:
             logger.warning("Disconnected device cleanup failed: %s", error)
 
-    async def connect(self, udid, version):
+    async def connect(self, udid, version, connection_type="USB"):
         async with self._lock:
-            return await self._connect(udid, version)
+            return await self._connect(udid, version, connection_type)
 
-    async def _connect(self, udid, version):
+    async def _connect(self, udid, version, connection_type="USB"):
         from pymobiledevice3.lockdown import create_using_usbmux
         from pymobiledevice3.remote.userspace_tunnel import UserspaceRsdTunnel
 
-        if self.udid == udid and self.is_connected():
+        if self.udid == udid and self.connection_type == connection_type and self.is_connected():
             return self.rsd.service.address
         if self.is_connected():
             await self._close()
         else:
             await self._discard()
-        lockdown = await create_using_usbmux(serial=udid, autopair=True)
+        if connection_type == "Network":
+            from wireless import create_lockdown, create_tunnel_provider
+            lockdown = await create_lockdown(udid)
+        else:
+            lockdown = await create_using_usbmux(serial=udid, autopair=True)
         try:
             if not await lockdown.get_developer_mode_status():
                 return None
         finally:
             await lockdown.close()
-        tunnel = UserspaceRsdTunnel(serial=udid, autopair=True, remotepairing_fallback=True)
+        if connection_type == "Network":
+            tunnel = UserspaceRsdTunnel(provider_factory=lambda: create_tunnel_provider(udid))
+        else:
+            tunnel = UserspaceRsdTunnel(serial=udid, autopair=True, remotepairing_fallback=True)
         try:
             rsd = await tunnel.aopen()
         except BaseException:
@@ -153,6 +162,7 @@ class DeviceSession:
         self.rsd = rsd
         self.udid = udid
         self.version = version
+        self.connection_type = connection_type
         return rsd.service.address
 
     async def set_location(self, latitude, longitude):
@@ -180,10 +190,16 @@ class DeviceSession:
     async def status(self):
         async with self._lock:
             devices = await asyncio.wait_for(device_list(), timeout=8)
-            if self.rsd is not None and (not self.is_connected() or self.udid not in devices):
+            connections = devices.get(self.udid, {})
+            # Wi-Fi discovery re-authenticates the phone on every poll, so a missed announcement only
+            # means discovery is unavailable; the library's transport watcher reports a tunnel that died.
+            lost = self.connection_type != "Network" and (not connections or (
+                self.connection_type is not None and self.connection_type not in connections
+            ))
+            if self.rsd is not None and (not self.is_connected() or lost):
                 await self._discard()
             address = self.rsd.service.address if self.is_connected() else None
-            return {"devices": devices, "udid": self.udid,
+            return {"devices": devices, "udid": self.udid, "connection_type": self.connection_type,
                     "rsd_data": f"{address[0]}:{address[1]}" if address else ""}
 
     async def enable_developer_mode(self, udid):
@@ -316,14 +332,30 @@ device_info_cache = {}
 
 
 async def device_list():
+    from wireless import discover
+
+    usb, network = await asyncio.gather(usb_device_list(), discover())
+    for udid, info in network.items():
+        usb.setdefault(udid, {})["Network"] = [info]
+    return usb
+
+
+async def usb_device_list():
     from pymobiledevice3.lockdown import create_using_usbmux
     from pymobiledevice3.usbmux import list_devices
 
     result = {}
     present = set()
-    for device in await list_devices():
+    try:
+        devices = await asyncio.wait_for(list_devices(), timeout=2)
+    except Exception as error:
+        logger.warning("Apple device listing unavailable: %s", error)
+        devices = []
+    for device in devices:
         udid = device.serial
         connection = device.connection_type
+        if connection != "USB":
+            continue  # Wi-Fi entries come from authenticated discovery, which knows an endpoint.
         key = (udid, device.devid, connection)
         present.add(key)
         info = device_info_cache.get(key)
@@ -371,8 +403,11 @@ def connect_device():
     udid = data.get("udid")
     if not isinstance(udid, str) or not udid:
         return jsonify({"error": "Select a device"}), 400
+    connection_type = data.get("connType", "USB")
+    if not isinstance(connection_type, str) or connection_type not in {"USB", "Network"}:
+        return jsonify({"error": "Select a USB or Wi-Fi device"}), 400
     try:
-        address = session.runner.run(session.connect(udid, data.get("ios_version")), timeout=90)
+        address = session.runner.run(session.connect(udid, data.get("ios_version"), connection_type), timeout=90)
         if address is None:
             return jsonify({"developer_mode_required": True})
         return jsonify({"rsd_data": f"{address[0]}:{address[1]}"})
@@ -504,10 +539,8 @@ def prerequisite_checks():
             return False, "Install Apple Mobile Device Support (included with iTunes)"
 
     def device():
-        from pymobiledevice3.usbmux import list_devices
-
-        devices = asyncio.run(list_devices())
-        return (bool(devices), f"{len(devices)} iOS device(s) connected" if devices else "Connect and trust an iPhone via USB")
+        devices = session.runner.run(device_list(), timeout=8)
+        return (bool(devices), f"{len(devices)} iOS device(s) available" if devices else "Connect via USB or join the same Wi-Fi network after trusting this computer")
 
     return [
         ("App window browser", lambda: (find_app_browser() is not None, "Microsoft Edge or Google Chrome")),

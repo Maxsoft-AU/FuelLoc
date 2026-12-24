@@ -1,0 +1,55 @@
+# Automated pull request review using the OpenHands pr-review plugin.
+#
+# The action is pinned to OpenHands/extensions v0.46.0 (released 2026-12-09),
+# commit f51ce01c12b7f398f1217b8c3ce6267881ba93af. `extensions-version` pins the
+# plugin scripts the action checks out at runtime to the same release.
+#
+# The LLM endpoint, model, and API key are read from repository settings:
+# Variables CODE_REV_LLM_BASE_URL and CODE_REV_LLM_MODEL, and Secret
+# CODE_REV_LLM_API_KEY. The same three names can be defined once at
+# organization level to cover every public repository; a repository-level
+# value overrides the organization-level value for that repository.
+name: PR Review
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    # Only review pull requests from this repository, and skip bot dependency updates.
+    if: >-
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.event.pull_request.user.login != 'renovate[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: OpenHands/extensions/plugins/pr-review@f51ce01c12b7f398f1217b8c3ce6267881ba93af
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          llm-api-key: ${{ secrets.CODE_REV_LLM_API_KEY }}
+          llm-base-url: ${{ vars.CODE_REV_LLM_BASE_URL }}
+          llm-model: ${{ vars.CODE_REV_LLM_MODEL }}
+          extensions-version: v0.46.0
+          # Pin the SDK the action installs at runtime instead of the unpinned
+          # `openhands-sdk` default. 1.73.1 was the latest stable release on
+          # PyPI when this workflow was written (released 2026-12-18).
+          openhands-sdk-package: openhands-sdk==1.73.1
+          use-sub-agents: false
+          require-evidence: false
+          require-pinned-actions: false
+          # Upstream disables uv caching by default for security; keep it off.
+          enable-uv-cache: false

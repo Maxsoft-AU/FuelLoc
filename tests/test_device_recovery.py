@@ -74,11 +74,22 @@ class DeviceRecoveryTests(unittest.TestCase):
         self.simulation.clear.assert_not_awaited()
         self.old_tunnel.aclose.assert_awaited_once()
 
+    def test_missed_wifi_discovery_poll_keeps_a_live_tunnel(self):
+        self.old_tunnel.rsd = self.rsd
+        self.session.connection_type = "Network"
+        usb_only = {"test-device": {"USB": []}}
+        with patch.dict(self.session.status.__globals__, device_list=AsyncMock(return_value=usb_only)):
+            status = self.session.runner.run(self.session.status())
+        self.assertEqual(status["udid"], "test-device")
+        self.assertEqual(status["rsd_data"], "fd00::1:1234")
+        self.old_tunnel.aclose.assert_not_awaited()
+        self.simulation.clear.assert_not_awaited()
+
     def test_status_invalidates_a_phone_missing_from_usbmux(self):
         self.old_tunnel.rsd = self.rsd
         with patch.dict(self.session.status.__globals__, device_list=AsyncMock(return_value={})):
             status = self.session.runner.run(self.session.status())
-        self.assertEqual(status, {"devices": {}, "udid": None, "rsd_data": ""})
+        self.assertEqual(status, {"devices": {}, "udid": None, "connection_type": None, "rsd_data": ""})
         self.simulation.clear.assert_not_awaited()
 
     def test_cleanup_continues_after_a_service_close_error(self):
@@ -119,8 +130,9 @@ class DeviceRecoveryTests(unittest.TestCase):
         with patch.dict(device_list.__globals__, device_info_cache={}), patch(
             "pymobiledevice3.usbmux.list_devices", enumerate_devices,
         ), patch("pymobiledevice3.lockdown.create_using_usbmux", create):
-            for _ in range(3):
-                self.assertIn("test-device", self.session.runner.run(device_list()))
+            with patch("wireless.discover", AsyncMock(return_value={})):
+                for _ in range(3):
+                    self.assertIn("test-device", self.session.runner.run(device_list()))
         self.assertEqual(enumerate_devices.await_count, 3)
         self.assertEqual(create.await_count, 2, "Steady-state polls must not reopen lockdown")
 
