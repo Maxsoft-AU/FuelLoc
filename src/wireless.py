@@ -67,12 +67,22 @@ async def discover():
 
 
 async def create_tunnel_provider(udid):
-    from pymobiledevice3.remote.tunnel_service import CoreDeviceTunnelProxy
+    from pymobiledevice3.exceptions import InvalidServiceError
+    from pymobiledevice3.remote.tunnel_service import CoreDeviceTunnelProxy, get_remote_pairing_tunnel_services
     from pymobiledevice3.remote.userspace_tunnel import TunnelProvider
 
     lockdown = await create_lockdown(udid)
     try:
         return TunnelProvider(await CoreDeviceTunnelProxy.create(lockdown), lockdown)
+    except InvalidServiceError:
+        # iOS 17.0-17.3 has no CoreDeviceProxy service; pymobiledevice3 uses RemotePairing there.
+        await lockdown.close()
     except BaseException:
         await lockdown.close()
         raise
+    services = await get_remote_pairing_tunnel_services(udid=udid, first_address_only=True)
+    if not services:
+        raise RuntimeError(
+            "Wi-Fi developer tunnels need iOS 17.4 or later on this iPhone. Update iOS or connect it over USB."
+        )
+    return TunnelProvider(services[0])

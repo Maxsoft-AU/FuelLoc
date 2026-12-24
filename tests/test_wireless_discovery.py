@@ -75,6 +75,48 @@ class WirelessDiscoveryTests(unittest.TestCase):
                 asyncio.run(self.wireless.create_lockdown("trusted-phone"))
         stranger.close.assert_awaited_once()
 
+    def test_tunnel_provider_keeps_iOS_17_0_to_17_3_wifi_connectable(self):
+        from pymobiledevice3.exceptions import InvalidServiceError
+        from pymobiledevice3.remote.tunnel_service import CoreDeviceTunnelProxy
+
+        lockdown = SimpleNamespace(close=AsyncMock())
+        service = SimpleNamespace()
+        missing_proxy = AsyncMock(side_effect=InvalidServiceError("InvalidService", "trusted-phone", "17.2"))
+        with patch.object(self.wireless, "create_lockdown", AsyncMock(return_value=lockdown)), patch.object(
+            CoreDeviceTunnelProxy, "create", missing_proxy,
+        ), patch("pymobiledevice3.remote.tunnel_service.get_remote_pairing_tunnel_services",
+                 AsyncMock(return_value=[service])) as browse:
+            provider = asyncio.run(self.wireless.create_tunnel_provider("trusted-phone"))
+        self.assertIs(provider.service, service)
+        self.assertIsNone(provider.lockdown, "The RemotePairing service owns its own transport")
+        self.assertEqual(browse.call_args.kwargs, {"udid": "trusted-phone", "first_address_only": True},
+                         "The fallback must reach the selected device, not whoever answers first")
+        lockdown.close.assert_awaited_once()
+
+    def test_wifi_tunnel_without_any_provider_reports_the_required_iOS_version(self):
+        from pymobiledevice3.exceptions import InvalidServiceError
+        from pymobiledevice3.remote.tunnel_service import CoreDeviceTunnelProxy
+
+        lockdown = SimpleNamespace(close=AsyncMock())
+        missing_proxy = AsyncMock(side_effect=InvalidServiceError("InvalidService", "trusted-phone", "17.2"))
+        with patch.object(self.wireless, "create_lockdown", AsyncMock(return_value=lockdown)), patch.object(
+            CoreDeviceTunnelProxy, "create", missing_proxy,
+        ), patch("pymobiledevice3.remote.tunnel_service.get_remote_pairing_tunnel_services",
+                 AsyncMock(return_value=[])):
+            with self.assertRaisesRegex(RuntimeError, "17.4"):
+                asyncio.run(self.wireless.create_tunnel_provider("trusted-phone"))
+        lockdown.close.assert_awaited_once()
+
+    def test_usbmux_network_entry_without_authenticated_endpoint_is_not_offered_as_wifi(self):
+        namespace = runpy.run_path(str(Path(__file__).parents[1] / "src/main.py"))
+        network_device = SimpleNamespace(serial="trusted-phone", devid=1, connection_type="Network")
+        with patch.dict(namespace["device_list"].__globals__, device_info_cache={}), patch(
+            "pymobiledevice3.usbmux.list_devices", AsyncMock(return_value=[network_device]),
+        ), patch("wireless.discover", AsyncMock(return_value={})):
+            devices = asyncio.run(namespace["device_list"]())
+        self.assertEqual(devices, {},
+                         "A usbmux Network entry cannot connect without an endpoint from authenticated discovery")
+
     def test_network_selection_reaches_the_network_session_and_rejects_invalid_types(self):
         namespace = runpy.run_path(str(Path(__file__).parents[1] / "src/main.py"))
         session = namespace["session"]

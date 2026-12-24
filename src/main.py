@@ -351,6 +351,8 @@ async def usb_device_list():
     for device in devices:
         udid = device.serial
         connection = device.connection_type
+        if connection != "USB":
+            continue  # Wi-Fi entries come from authenticated discovery, which knows an endpoint.
         key = (udid, device.devid, connection)
         present.add(key)
         info = device_info_cache.get(key)

@@ -39,7 +39,7 @@ The device connection targets iOS 17 and later. USB and Wi-Fi location changes, 
 
 ### Wi-Fi discovery
 
-First pair the phone with this computer over USB. Wireless connections must already be enabled in Apple's device setup, and the phone and PC must be on the same local network with device-to-device communication allowed. Trusting the computer alone does not enable every wireless service. Keep the phone unlocked while connecting, and enable Developer Mode for the developer tunnel. No administrator prompt, network adapter, subnet scan, or fixed IP address is required by FuelLoc.
+First pair the phone with this computer over USB. Wireless connections must already be enabled in Apple's device setup, and the phone and PC must be on the same local network with device-to-device communication allowed. Trusting the computer alone does not enable every wireless service. Keep the phone unlocked while connecting, and enable Developer Mode for the developer tunnel. Wi-Fi developer tunnels need iOS 17.4 or later on the phone; an iPhone on an earlier iOS 17 release connects over USB only. No administrator prompt, network adapter, subnet scan, or fixed IP address is required by FuelLoc.
 
 Eligible phones appear as **Wi-Fi** in the device list and the startup check. Choose the Wi-Fi entry when the same phone is also connected over USB. FuelLoc uses Apple's service discovery and validates the existing pairing; it does not pair unknown network devices. After learning an address it also checks that authenticated endpoint when a multicast announcement is missed. Offline or unauthenticated devices are not listed from cached metadata alone.
 
