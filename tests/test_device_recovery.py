@@ -74,6 +74,17 @@ class DeviceRecoveryTests(unittest.TestCase):
         self.simulation.clear.assert_not_awaited()
         self.old_tunnel.aclose.assert_awaited_once()
 
+    def test_missed_wifi_discovery_poll_keeps_a_live_tunnel(self):
+        self.old_tunnel.rsd = self.rsd
+        self.session.connection_type = "Network"
+        usb_only = {"test-device": {"USB": []}}
+        with patch.dict(self.session.status.__globals__, device_list=AsyncMock(return_value=usb_only)):
+            status = self.session.runner.run(self.session.status())
+        self.assertEqual(status["udid"], "test-device")
+        self.assertEqual(status["rsd_data"], "fd00::1:1234")
+        self.old_tunnel.aclose.assert_not_awaited()
+        self.simulation.clear.assert_not_awaited()
+
     def test_status_invalidates_a_phone_missing_from_usbmux(self):
         self.old_tunnel.rsd = self.rsd
         with patch.dict(self.session.status.__globals__, device_list=AsyncMock(return_value={})):

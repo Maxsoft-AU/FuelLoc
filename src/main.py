@@ -191,9 +191,12 @@ class DeviceSession:
         async with self._lock:
             devices = await asyncio.wait_for(device_list(), timeout=8)
             connections = devices.get(self.udid, {})
-            if self.rsd is not None and (not self.is_connected() or not connections or (
+            # Wi-Fi discovery re-authenticates the phone on every poll, so a missed announcement only
+            # means discovery is unavailable; the library's transport watcher reports a tunnel that died.
+            lost = self.connection_type != "Network" and (not connections or (
                 self.connection_type is not None and self.connection_type not in connections
-            )):
+            ))
+            if self.rsd is not None and (not self.is_connected() or lost):
                 await self._discard()
             address = self.rsd.service.address if self.is_connected() else None
             return {"devices": devices, "udid": self.udid, "connection_type": self.connection_type,
